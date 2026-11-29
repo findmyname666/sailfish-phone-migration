@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+set -eu
+scripts=$(cd "$(dirname "$0")/../scripts" && pwd)
+lab=$(mktemp -d)
+trap 'rm -rf "$lab"' EXIT
+export lab PATH="$lab/bin:$PATH"
+mkdir -p "$lab/bin"
+cat > "$lab/bin/ssh" <<'MOCK'
+#!/bin/bash
+set -eu
+cmd=${!#}
+host=${@: -2:1}
+export HOME=$lab/$host
+if [[ ${fault:-} == fallback && $cmd == 'exec sh -c '* ]]; then exit 1; fi
+if [[ ${fault:-} == disconnect && $cmd == 'umask 077; cat > '* ]]; then
+    head -c 100 | sh -c "$cmd"
+    exit 255
+fi
+if [[ ${fault:-} == corrupt && $cmd == 'umask 077; cat > '* ]]; then
+    { cat; echo corruption; } | sh -c "$cmd"
+else
+    exec sh -c "$cmd"
+fi
+MOCK
+cat > "$lab/bin/devel-su" <<'MOCK'
+#!/bin/sh
+exec "$@"
+MOCK
+cat > "$lab/bin/mv" <<'MOCK'
+#!/bin/sh
+if [ "${fault:-}" = rename ] && [ "${1##*/}" = tree ]; then exit 1; fi
+if [ "${fault:-}" = interrupt ] && [ "${1##*/}" = tree ]; then
+    kill -HUP "$PPID"
+    exit 1
+fi
+exec /bin/mv "$@"
+MOCK
+chmod +x "$lab/bin/"*
+cd "$lab"
+rel=Android/media/com.whatsapp/WhatsApp
+old=$lab/old/android_storage/$rel
+new=$lab/new/android_storage/$rel
+mkdir -p "$old/Databases" "$new/Databases"
+echo chat > "$old/Databases/msgstore.test"
+echo previous > "$new/marker"
+chmod 750 "$new/Databases"
+wa() { bash "$scripts/whatsapp-migrate.sh" "$@"; }
+shared() { bash "$scripts/shared-migrate.sh" "$@"; }
+fails() { if "$@"; then echo "Unexpected success: $*" >&2; exit 1; fi; }
+fault=fallback wa pull old
+fails wa pull old
+for fault in disconnect corrupt rename interrupt; do
+    export fault
+    fails wa push new
+    test -z "$(find "$lab/new" -name '.whatsapp-migration.*' -print)"
+    test -f "$new/marker"
+    test ! -e "${new%/*}/.migration-WhatsApp"
+done
+unset fault
+wa push new
+cmp "$old/Databases/msgstore.test" "$new/Databases/msgstore.test"
+test "$(stat -c %a "$new/Databases/msgstore.test")" = 640
+test -f "${new%/*}/.migration-WhatsApp/original/marker"
+fails wa push new
+head -c 512 whatsapp-backup.tar > short.tar
+fails wa push new short.tar
+for path in "Download/My export" "Documents/Album"; do
+    src=$lab/old/android_storage/$path
+    dst=$lab/new/android_storage/$path
+    mkdir -p "${src%/*}" "${dst%/*}"
+    if [[ $path == Documents/* ]]; then
+        mkdir "$src" "$dst"
+        echo image > "$src/.hidden"
+    else
+        echo backup > "$src"
+        touch "$dst"
+    fi
+    shared pull old "$path" "$path.tar.tmp" 2>/dev/null && exit 1 # missing local parent
+    shared pull old "$path" "$lab/export.tar"
+    shared push new "$path" "$lab/export.tar"
+    diff -r "$src" "$dst"
+    rm "$lab/export.tar"
+done
+ln -s "$old" "$lab/old/android_storage/link"
+fails shared pull old link/Databases linked.tar
+test ! -e linked.tar
+fails shared pull old ../.appsupport private.tar
+echo 'Transfer checks passed'
