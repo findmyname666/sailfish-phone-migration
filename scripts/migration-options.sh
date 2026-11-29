@@ -23,23 +23,23 @@ if [[ ${1:-} == -* ]]; then
                     --host) host=$2 ;;
                     --archive) archive=$2 ;;
                     --path)
-                        [[ ${kind:?} == shared ]] || usage_error 'WhatsApp uses a fixed path.'
+                        [[ ${kind:?} != whatsapp ]] || usage_error 'WhatsApp uses a fixed path.'
                         selection=$2 ;;
                 esac
                 shift 2 ;;
             *) usage_error "Unknown argument: $1" ;;
         esac
     done
-elif [[ ${kind:?} == shared ]]; then
-    [[ $# == 3 ]] || usage_error 'Expected host, shared path and archive.'
+elif [[ ${kind:?} != whatsapp ]]; then
+    [[ $# == 3 ]] || usage_error 'Expected host, phone path and archive.'
     host=$1 selection=$2 archive=$3
 else
     [[ $# == 1 || $# == 2 ]] || usage_error 'Expected host and optional archive.'
     host=$1 archive=${2:-}
 fi
 [[ -n $host && $host != -* ]] || usage_error 'Specify a valid SSH host.'
-if [[ $kind == shared ]]; then
-    [[ -n ${selection:-} && -n $archive ]] || usage_error 'Specify a shared path and local archive.'
+if [[ $kind != whatsapp ]]; then
+    [[ -n ${selection:-} && -n $archive ]] || usage_error 'Specify a phone path and local archive.'
 else
     archive=${archive:-whatsapp-backup.tar}
 fi

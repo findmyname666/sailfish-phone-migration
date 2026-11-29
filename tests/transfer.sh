@@ -89,4 +89,16 @@ ln -s "$old" "$lab/old/android_storage/link"
 fails shared pull old link/Databases linked.tar
 test ! -e linked.tar
 fails shared pull old ../.appsupport private.tar
+phone() { bash "$scripts/phone-backup.sh" "$@"; }
+name=sailfish_backup_2026-11-29T10-00-00Z.tar
+mkdir "old card" "new card"
+tar -cf "old card/$name" -C "$old" .
+phone pull --host old --path "$lab/old card" --archive "$name"
+fails phone pull --host old --path "$lab/old card" --archive "$name"
+phone push --host new --path "$lab/new card" --archive "$name"
+cmp "old card/$name" "new card/$name"
+fails phone push --host new --path "$lab/new card" --archive "$name"
+fails sh "$scripts/write-phone-backup.sh" "$lab/new card/bad.tar" wrong < "$name"
+test ! -e "new card/bad.tar"
+test -z "$(find 'new card' -name '.backup-partial.*')"
 echo 'Transfer checks passed'

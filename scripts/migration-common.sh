@@ -4,9 +4,7 @@
 command -v python3 >/dev/null || fail "Python 3 is required on this computer."
 [[ $archive == /* ]] || archive=$PWD/$archive
 
-# Send shell arguments literally, including paths containing spaces.
-quote() { printf "'%s'" "${1//\'/\'\\\'\'}"; }
-remote() { ssh -T -o ServerAliveInterval=30 "$host" "$1"; }
+source "$(dirname -- "${BASH_SOURCE[0]}")/ssh-common.sh"
 remote_root() {
     local command argument
     command="sh -c $(quote "$1") sh"
