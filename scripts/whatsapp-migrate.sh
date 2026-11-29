@@ -5,8 +5,8 @@ umask 077
 usage() {
     cat <<'USAGE'
 Usage:
-  bash whatsapp-migrate.sh pull OLD_SSH_HOST [LOCAL_ARCHIVE]
-  bash whatsapp-migrate.sh push NEW_SSH_HOST [LOCAL_ARCHIVE]
+  bash whatsapp-migrate.sh pull --host OLD_SSH_HOST [--archive LOCAL_ARCHIVE]
+  bash whatsapp-migrate.sh push --host NEW_SSH_HOST [--archive LOCAL_ARCHIVE]
 
 LOCAL_ARCHIVE defaults to ./whatsapp-backup.tar. Use user@host or an SSH config
 alias. On the old phone, make a fresh WhatsApp local backup and close WhatsApp.
@@ -17,21 +17,7 @@ standard Sailfish shell tools on the phones. devel-su may prompt for a password.
 USAGE
 }
 
-fail() { printf '%s\n' "$*" >&2; exit 1; }
-
-if [[ ${1:-} == --help || ${1:-} == -h ]]; then
-    usage
-    exit 0
-fi
-if [[ $# -lt 2 || $# -gt 3 || ( $1 != pull && $1 != push ) ]]; then
-    usage >&2
-    exit 2
-fi
-
-action=$1
-host=$2
-archive=${3:-whatsapp-backup.tar}
-[[ -n $host && $host != -* ]] || fail "Use an SSH host or user@host."
 kind=whatsapp
 selection=Android/media/com.whatsapp/WhatsApp
+source "$(dirname -- "${BASH_SOURCE[0]}")/migration-options.sh"
 source "$(dirname -- "${BASH_SOURCE[0]}")/migration-common.sh"

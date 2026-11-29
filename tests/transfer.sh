@@ -47,7 +47,11 @@ chmod 750 "$new/Databases"
 wa() { bash "$scripts/whatsapp-migrate.sh" "$@"; }
 shared() { bash "$scripts/shared-migrate.sh" "$@"; }
 fails() { if "$@"; then echo "Unexpected success: $*" >&2; exit 1; fi; }
-fault=fallback wa pull old
+fails wa pull --archive ignored.tar
+fails wa pull --host
+fails wa pull --host old --path Documents
+fails shared pull --host old --archive ignored.tar
+fault=fallback wa pull --host old
 fails wa pull old
 for fault in disconnect corrupt rename interrupt; do
     export fault
@@ -77,7 +81,7 @@ for path in "Download/My export" "Documents/Album"; do
     fi
     shared pull old "$path" "$path.tar.tmp" 2>/dev/null && exit 1 # missing local parent
     shared pull old "$path" "$lab/export.tar"
-    shared push new "$path" "$lab/export.tar"
+    shared push --archive "$lab/export.tar" --path "$path" --host new
     diff -r "$src" "$dst"
     rm "$lab/export.tar"
 done

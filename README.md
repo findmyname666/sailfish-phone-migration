@@ -4,12 +4,14 @@ Pull from the old phone, disconnect it after the script prints `Saved`, then pus
 
 Run the commands from the repo root in a terminal with Bash, OpenSSH and Python 3. Unlock each phone, enable Developer mode and set its remote connection password. Use the primary user's SSH login, typically `defaultuser`. Replace `old-phone` and `new-phone` below with SSH config aliases or `user@host`. If both phones use the same USB address, configure distinct SSH HostKeyAlias values and verify each phone's host key. Binary data travels over SSH without a terminal. Elevated commands use a separate SSH terminal where `devel-su` can ask for the developer password. [SSH setup](https://docs.sailfishos.org/Support/Help_Articles/SSH_and_SCP/SSH_and_SCP_Linux/) · [Developer mode](https://docs.sailfishos.org/Support/Help_Articles/Enabling_Developer_Mode/)
 
+Options can follow the subcommand in any order. Both scripts also accept their original positional syntax.
+
 ## WhatsApp
 
 1. On the old phone, run **Settings → Chats → Chat backup** in WhatsApp and wait for the local backup to finish. Close WhatsApp and stop Android AppSupport in Sailfish Settings.
-2. Run `bash scripts/whatsapp-migrate.sh pull old-phone`. The default archive is `./whatsapp-backup.tar`. An optional final argument selects another archive on either command. Pull refuses to overwrite an existing archive.
+2. Run `bash scripts/whatsapp-migrate.sh pull --host old-phone`. The default archive is `./whatsapp-backup.tar`. Use `--archive LOCAL_ARCHIVE` to select another archive on either command. Pull refuses to overwrite an existing archive.
 3. Disconnect the old phone. Install WhatsApp on the new Jolla, open it through language selection so it creates its folder, and close it before number verification. Grant its files/media permission and stop AppSupport.
-4. Run `bash scripts/whatsapp-migrate.sh push new-phone`. The script installs the archive contents under `~/android_storage/Android/media/com.whatsapp/WhatsApp/`. It requires a nonempty `Databases/msgstore*` file directly below that root's `Databases/`.
+4. Run `bash scripts/whatsapp-migrate.sh push --host new-phone`. The script installs the archive contents under `~/android_storage/Android/media/com.whatsapp/WhatsApp/`. It requires a nonempty `Databases/msgstore*` file directly below that root's `Databases/`.
 5. Start AppSupport, open WhatsApp, verify the same phone number and accept **Restore**. Check an old conversation and attachment, then try saving new media. [Jolla's restore procedure](https://docs.sailfishos.org/Support/Help_Articles/Whatsapp_Setup/#moving-your-whatsapp-data-to-a-new-phone) · [Jolla Phone shared-backup report](https://forum.sailfishos.org/t/whatsapp-wont-verify-the-phone-number/32078/45)
 
 ## Other app exports and shared folders
@@ -17,9 +19,9 @@ Run the commands from the repo root in a terminal with Bash, OpenSSH and Python 
 Make an export using the old app's Backup or Export action. Record the format, password if encrypted, and path relative to Android shared storage (`~/android_storage` on Sailfish). Close the app and stop AppSupport. Select one regular file or one directory, including its hidden files, per archive. [Android AppSupport](https://docs.sailfishos.org/Support/Help_Articles/Android_App_Support/)
 
 ```sh
-bash scripts/shared-migrate.sh pull old-phone 'Download/notes-backup.zip' notes.tar
+bash scripts/shared-migrate.sh pull --host old-phone --path 'Download/notes-backup.zip' --archive notes.tar
 # Disconnect old phone. Prepare destination on new phone.
-bash scripts/shared-migrate.sh push new-phone 'Download/notes-backup.zip' notes.tar
+bash scripts/shared-migrate.sh push --host new-phone --path 'Download/notes-backup.zip' --archive notes.tar
 ```
 
 Use the same selected path on each phone. First let the new app create its destination, for example by making a disposable export with the same filename or creating an empty album folder. Close the app and stop AppSupport before push. Push replaces the whole selected item and retains the previous one. The destination item supplies its numeric owner, group and access mode. Regular files receive its read/write bits. WhatsApp also uses matching destination top-level directories as references.
