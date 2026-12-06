@@ -59,21 +59,31 @@ The card directory must be accessible to the SSH login and have room for one cop
 
 ### SailOTP
 
-1. **Old phone.** Export the token database from SailOTP’s pulley menu. Save the encrypted file in Documents and keep its passphrase separately. If you have counter-based (HOTP) entries, stop generating codes on the old phone after export.
-2. **Computer, with the old phone connected.** Copy the export into a private staging directory. Replace `sailotp-export` with the actual filename.
+1. **Old phone.** Open SailOTP’s pulley menu and export the token database. Enter `/home/defaultuser/Documents/sailotp-export.aes` in the filename field. If your phone uses the `nemo` account, enter `/home/nemo/Documents/sailotp-export.aes`. Use a capital `D` in `Documents`. Keep the export passphrase separately. If you use counter-based (HOTP) entries, stop generating codes on the old phone after export.
+
+   **If SailOTP reports success but the file is missing,** re-export to the full `Documents` path above. SailJail can make a file exported directly into your home directory invisible to File Manager and SSH. [Sailfish OS Forum discussion and workaround](https://forum.sailfishos.org/t/sailotp-export-file-is-not-written/11389)
+
+2. **Computer, with the old phone connected.** Copy the export to a private staging directory. The SSH check requires a regular, nonempty file. If it fails, check the export path on the phone and retry. Replace `sailotp-export.aes` throughout if you chose a different filename.
 
    ```sh
    stage=$(mktemp -d "$HOME/sailotp-migration.XXXXXXXX")
-   scp old-phone:Documents/sailotp-export "$stage/"
+   ssh old-phone 'test -f "$HOME/Documents/sailotp-export.aes" && test -s "$HOME/Documents/sailotp-export.aes"' &&
+       scp old-phone:Documents/sailotp-export.aes "$stage/"
    ```
 
-3. **Computer, with the new phone connected.** Use the same staging directory and an unused destination filename.
+3. **Computer, with the new phone connected.** After the copy succeeds, disconnect the old phone and connect the new one. Use the same staging directory and an unused destination filename in `Documents`.
 
    ```sh
-   scp "$stage/sailotp-export" new-phone:Documents/sailotp-export
+   scp "$stage/sailotp-export.aes" new-phone:Documents/sailotp-export.aes
    ```
 
 4. **New phone.** Choose **Import** in SailOTP’s pulley menu, select the copied file, and enter the export passphrase. Check that your accounts appear and complete a login with a code from the new phone. If an older export fails to import, check the app versions. SailOTP 1.11 changed the export encryption format. [SailOTP documentation](https://github.com/seiichiro0185/sailotp) · [Maintainer’s compatibility note](https://github.com/seiichiro0185/sailotp/issues/70#issuecomment-1437260791)
+
+5. **Computer, optional.** After verifying a login with SailOTP on the new phone, remove the downloaded export if you no longer need it. Use the same staging directory and filename as in step 2.
+
+   ```sh
+   rm -- "${stage:?Set stage to the SailOTP staging directory}/sailotp-export.aes"
+   ```
 
 ### Sailcord
 
