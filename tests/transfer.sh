@@ -91,14 +91,28 @@ test ! -e linked.tar
 fails shared pull old ../.appsupport private.tar
 phone() { bash "$scripts/phone-backup.sh" "$@"; }
 name=sailfish_backup_2026-11-29T10-00-00Z.tar
-mkdir "old card" "new card"
+mkdir "old card" "new card" staged
+fails phone pull --host old --path "$lab/old card" --local-dir staged
+fails phone push --host new --path "$lab/new card" --local-dir staged
 tar -cf "old card/$name" -C "$old" .
-phone pull --host old --path "$lab/old card" --archive "$name"
-fails phone pull --host old --path "$lab/old card" --archive "$name"
-phone push --host new --path "$lab/new card" --archive "$name"
+older=sailfish_backup_2026-11-28T10-00-00Z.tar
+echo older > "old card/$older"
+touch "old card/sailfish_backup_2026-12-01T10-00-00Z.tar"
+phone pull --host old --path "$lab/old card" --local-dir staged
+cmp "old card/$name" "staged/$name"
+phone pull --host old --path "$lab/old card" --archive "staged/$older"
+fails phone pull --host old --path "$lab/old card" --local-dir staged
+# An exported CDPATH must not redirect discovery to a different directory.
+mkdir -p elsewhere/staged
+cp "staged/$older" elsewhere/staged/
+CDPATH=$lab/elsewhere phone push --host new --path "$lab/new card" --local-dir staged
 cmp "old card/$name" "new card/$name"
-fails phone push --host new --path "$lab/new card" --archive "$name"
-fails sh "$scripts/write-phone-backup.sh" "$lab/new card/bad.tar" wrong < "$name"
+fails phone push --host new --path "$lab/new card" --local-dir staged
+mkdir -- -staged "other card"
+cp "staged/$name" "./-staged/"
+phone push --host new --path "$lab/other card" --local-dir -staged
+cmp "old card/$name" "other card/$name"
+fails sh "$scripts/write-phone-backup.sh" "$lab/new card/bad.tar" wrong < "staged/$name"
 test ! -e "new card/bad.tar"
 test -z "$(find 'new card' -name '.backup-partial.*')"
 echo 'Transfer checks passed'

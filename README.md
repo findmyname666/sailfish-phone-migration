@@ -1,110 +1,139 @@
 # Sailfish phone migration
 
-Pull from the old phone, disconnect it after the script prints `Saved`, then push from the computer to the new phone. Keep the old phone and local archive until you have checked the result inside the app. Sailfish system backup excludes installed apps and Android application data. [Backup and Restore](https://docs.sailfishos.org/Support/Help_Articles/Backup/Backup_and_Restore/)
+Use the computer to stage your backups so you can connect one phone at a time. Complete the old-phone steps for the workflows you need, disconnect it, then complete the new-phone steps. Keep the archives and the old phone until you’ve verified the migration.
 
-Run the commands from the repo root in a terminal with Bash, OpenSSH and Python 3. Unlock each phone, enable Developer mode and set its remote connection password. Use the primary user's SSH login, typically `defaultuser`. Replace `old-phone` and `new-phone` below with SSH config aliases or `user@host`. If both phones use the same USB address, configure distinct SSH HostKeyAlias values and verify each phone's host key. Binary data travels over SSH without a terminal. Elevated commands use a separate SSH terminal where `devel-su` can ask for the developer password. [SSH setup](https://docs.sailfishos.org/Support/Help_Articles/SSH_and_SCP/SSH_and_SCP_Linux/) · [Developer mode](https://docs.sailfishos.org/Support/Help_Articles/Enabling_Developer_Mode/)
+## 1. Prepare the computer and phones
 
-Options can follow the subcommand in any order. Both scripts also accept their original positional syntax.
+1. Open a terminal in the repo root on a computer with Bash, OpenSSH and Python 3.
+2. Unlock each phone, enable **Developer mode**, and set its remote connection password. Use the primary account for SSH, usually `defaultuser`. Commands that need elevated access open a separate SSH terminal, where `devel-su` can prompt for the password. [SSH setup](https://docs.sailfishos.org/Support/Help_Articles/SSH_and_SCP/SSH_and_SCP_Linux/) · [Developer mode](https://docs.sailfishos.org/Support/Help_Articles/Enabling_Developer_Mode/)
+3. Replace `old-phone` and `new-phone` in the examples with your SSH aliases or `user@host` values. If the phones share a USB address, configure distinct `HostKeyAlias` values and verify each phone’s host key.
+4. Save an app list and check that you have account passwords and recovery codes. Copy any native Documents, Downloads, music files or MMS attachments you need separately. Sailfish Backup covers items such as local contacts, calendars, messages and call history. Account passwords, installed apps and Android app data require separate steps. [Sailfish Backup and Restore](https://docs.sailfishos.org/Support/Help_Articles/Backup/Backup_and_Restore/)
 
-## Native phone backup
+## 2. Transfer the native Sailfish backup
 
-On the old phone, create a manual memory-card backup in **Settings → Backup** and wait for completion. Use the generated filename and the actual mounted card directory on each phone. The cards may have different volume IDs. Run these on the computer:
+1. **Old phone.** Open **Settings → Backup**, choose the memory card for a manual backup, and wait for it to finish. Record the mounted card directory. [Sailfish backup instructions](https://docs.sailfishos.org/Support/Help_Articles/Backup/Backup_and_Restore/) · [Example card path](https://forum.sailfishos.org/t/backup-feature-didint-work-for-me/36665)
+2. **Computer, with the old phone connected.** Replace the example card directory. Pull selects the latest backup by the timestamp in its Sailfish filename. Wait for `Saved`.
 
-```sh
-backup=sailfish_backup_2026-11-29T10-00-00Z.tar
-bash scripts/phone-backup.sh pull --host old-phone --path /run/media/defaultuser/OLD_CARD --archive "$backup"
-# After Saved, disconnect the old phone and connect the new one with its card mounted.
-bash scripts/phone-backup.sh push --host new-phone --path /run/media/defaultuser/NEW_CARD --archive "$backup"
-```
+   ```sh
+   bash scripts/phone-backup.sh pull --host old-phone --path /run/media/defaultuser/OLD_CARD --local-dir ./phone-backups
+   ```
 
-On the new phone, open **Settings → Backup**, select the copied backup and choose the items to restore. The script copies the native archive byte for byte and checks SHA-256 before publishing it. Existing backups are preserved. Use a card directory accessible to the SSH login and allow space for one copy. If power loss leaves a hidden `.backup-partial.*` file, remove that specific file after confirming the transfer has stopped. The laptop needs Bash, SSH, Python 3 and sha256sum. The phone needs sha256sum and mv with -nT support.
+3. **Computer, with the new phone connected.** Mount its card and use that card’s directory. Push selects the latest backup in the same local directory. If that directory already holds a newer backup, use `--archive` with the path printed by pull to select the one you just transferred.
 
-This covers the items included by Sailfish Settings. Android app data and installed applications need separate migration. [Sailfish backup contents and restore instructions](https://docs.sailfishos.org/Support/Help_Articles/Backup/Backup_and_Restore/) · [Example of the native archive path](https://forum.sailfishos.org/t/backup-feature-didint-work-for-me/36665)
+   ```sh
+   bash scripts/phone-backup.sh push --host new-phone --path /run/media/defaultuser/NEW_CARD --local-dir ./phone-backups
+   ```
 
-## WhatsApp
+4. **New phone.** Open **Settings → Backup**, choose the copied memory-card backup, and start **Restore**. Wait for completion, restart the phone, and sign in to your accounts. Check that the contacts, messages and other items you expected are present. If restore fails, long-press the backup entry to inspect the log. Jolla documents a restore issue for some backups made as `nemo` and restored as `defaultuser`. [Restore instructions and known issues](https://docs.sailfishos.org/Support/Help_Articles/Backup/Backup_and_Restore/)
 
-1. On the old phone, run **Settings → Chats → Chat backup** in WhatsApp and wait for the local backup to finish. Close WhatsApp and stop Android AppSupport in Sailfish Settings.
-2. Run `bash scripts/whatsapp-migrate.sh pull --host old-phone`. The default archive is `./whatsapp-backup.tar`. Use `--archive LOCAL_ARCHIVE` to select another archive on either command. Pull refuses to overwrite an existing archive.
-3. Disconnect the old phone. Install WhatsApp on the new Jolla, open it through language selection so it creates its folder, and close it before number verification. Grant its files/media permission and stop AppSupport.
-4. Run `bash scripts/whatsapp-migrate.sh push --host new-phone`. The script installs the archive contents under `~/android_storage/Android/media/com.whatsapp/WhatsApp/`. It requires a nonempty `Databases/msgstore*` file directly below that root's `Databases/`.
-5. Start AppSupport, open WhatsApp, verify the same phone number and accept **Restore**. Check an old conversation and attachment, then try saving new media. [Jolla's restore procedure](https://docs.sailfishos.org/Support/Help_Articles/Whatsapp_Setup/#moving-your-whatsapp-data-to-a-new-phone) · [Jolla Phone shared-backup report](https://forum.sailfishos.org/t/whatsapp-wont-verify-the-phone-number/32078/45)
+For a specific backup, use `--archive ./phone-backups/sailfish_backup_<timestamp>.tar` in place of `--local-dir`, with the original filename. Without either option, the local directory is the current directory.
 
-## Whisperfish
+The card directory must be accessible to the SSH login and have room for one copy. The script verifies SHA-256 and preserves existing backups. It uses `sha256sum` on both systems and requires `mv -nT` on the phone. If power loss leaves a hidden `.backup-partial.*` file, remove that specific file after confirming the transfer has stopped.
 
-Whisperfish has a native Sailfish migration guide. Follow **Option B — via an intermediary computer** for the one-phone-at-a-time rsync commands. On the old phone, disable automatic start and background service, quit Whisperfish, then copy both `~/.local/share/be.rubdos/harbour-whisperfish/` (messages, attachments and Signal identity) and `~/.config/be.rubdos/harbour-whisperfish/` (settings) to private storage on the computer. Keep the old client stopped from this point onward. Running both copies can desynchronize Signal sessions.
+## 3. Migrate WhatsApp
 
-Disconnect the old phone. With Whisperfish closed on the new one, restore both directories to their matching paths under the login user's home. If the new phone already has Whisperfish data, set it aside before copying to avoid mixing identities. Start Whisperfish and check an old conversation, an attachment and message delivery before retiring the backup. This carries over the existing registration without an in-app import. [Whisperfish device migration guide](https://gitlab.com/whisperfish/whisperfish/-/wikis/Migrating-to-a-new-device)
+1. **Old phone.** In WhatsApp, open **Settings → Chats → Chat backup** and wait for a fresh local backup. Close WhatsApp and stop Android AppSupport in Sailfish Settings.
+2. **Computer, with the old phone connected.** Run the pull and wait for `Saved`. The archive must contain a nonempty `Databases/msgstore*` file and defaults to `./whatsapp-backup.tar`. To use another filename, pass the same `--archive LOCAL_ARCHIVE` on both commands.
 
-## SailOTP
+   ```sh
+   bash scripts/whatsapp-migrate.sh pull --host old-phone
+   ```
 
-On the old phone, open SailOTP’s pulley menu and export the token database. Save the encrypted file in Documents and keep its passphrase separately. Use the actual export filename in the commands below. SailOTP 1.11 changed the export format, so check both app versions if an older backup fails to import. [SailOTP documentation](https://github.com/seiichiro0185/sailotp) · [Maintainer’s compatibility note](https://github.com/seiichiro0185/sailotp/issues/70#issuecomment-1437260791)
+3. **New phone.** Install WhatsApp and open it through language selection so it creates its folder. Close it before verifying your number, grant its files/media permission, and stop AppSupport.
+4. **Computer, with the new phone connected.** Run the push. It places `Databases/` directly under `~/android_storage/Android/media/com.whatsapp/WhatsApp/` and prints the path to the previous folder.
 
-Run these commands on the computer using a fresh private staging directory:
+   ```sh
+   bash scripts/whatsapp-migrate.sh push --host new-phone
+   ```
 
-```sh
-stage=$(mktemp -d "$HOME/sailotp-migration.XXXXXXXX")
-scp old-phone:Documents/sailotp-export "$stage/"
-# After scp succeeds, disconnect the old phone and connect the new Jolla.
-scp "$stage/sailotp-export" new-phone:Documents/sailotp-export
-```
+5. **New phone.** Start AppSupport, open WhatsApp, verify the same number, and accept **Restore**. Open an old conversation and attachment, then try saving new media. [Jolla’s WhatsApp restore procedure](https://docs.sailfishos.org/Support/Help_Articles/Whatsapp_Setup/#moving-your-whatsapp-data-to-a-new-phone) · [Jolla Phone shared-backup report](https://forum.sailfishos.org/t/whatsapp-wont-verify-the-phone-number/32078/45)
 
-Use an unused destination filename. In SailOTP on the new Jolla, select Import from the pulley menu, choose the copied file and enter the export passphrase. Check that the accounts appear and test a login before wiping the old phone. For a counter-based (HOTP) entry, use only the new copy after export so the counters stay aligned.
+## 4. Migrate other apps and files
 
-## Sailcord
+### Whisperfish
 
-Install Sailcord on the new phone and sign in to the same Discord account. Check a familiar server, channel and direct message. Keep the old phone available for locally downloaded attachments you want to retain. I found login instructions in the project README, but no documented export/import procedure for local preferences or cache. [Sailcord project and login instructions](https://github.com/roundedrectangle/SailDiscord)
+1. **Old phone.** Disable automatic start and background service in Whisperfish. Quit it and check that the process has stopped with `pgrep harbour-whisperfish`.
+2. **Computer, with the old phone connected.** Follow the pull commands in **Option B** of the upstream guide. Copy `~/.local/share/be.rubdos/harbour-whisperfish/` (messages, attachments and Signal identity) and `~/.config/be.rubdos/harbour-whisperfish/` (settings) to private storage. Keep the old client stopped from this point onward. Running both copies can desynchronize Signal sessions. [Whisperfish device migration guide](https://gitlab.com/whisperfish/whisperfish/-/wikis/Migrating-to-a-new-device)
+3. **Computer, with the new phone connected.** Keep Whisperfish closed. If the new phone already has Whisperfish data, set it aside before copying. Use Option B’s push commands to restore both directories under the new login user’s home.
+4. **New phone.** Start Whisperfish with the transferred registration. Open an old conversation and attachment, then check message delivery before retiring the backup.
 
-## Other app exports and shared folders
+### SailOTP
 
-Make an export using the old app's Backup or Export action. Record the format, password if encrypted, and path relative to Android shared storage (`~/android_storage` on Sailfish). Close the app and stop AppSupport. Select one regular file or one directory, including its hidden files, per archive. [Android AppSupport](https://docs.sailfishos.org/Support/Help_Articles/Android_App_Support/)
+1. **Old phone.** Export the token database from SailOTP’s pulley menu. Save the encrypted file in Documents and keep its passphrase separately. If you have counter-based (HOTP) entries, stop generating codes on the old phone after export.
+2. **Computer, with the old phone connected.** Copy the export into a private staging directory. Replace `sailotp-export` with the actual filename.
 
-```sh
-bash scripts/shared-migrate.sh pull --host old-phone --path 'Download/notes-backup.zip' --archive notes.tar
-# Disconnect old phone. Prepare destination on new phone.
-bash scripts/shared-migrate.sh push --host new-phone --path 'Download/notes-backup.zip' --archive notes.tar
-```
+   ```sh
+   stage=$(mktemp -d "$HOME/sailotp-migration.XXXXXXXX")
+   scp old-phone:Documents/sailotp-export "$stage/"
+   ```
 
-Use the same selected path on each phone. First let the new app create its destination, for example by making a disposable export with the same filename or creating an empty album folder. Close the app and stop AppSupport before push. Push replaces the whole selected item and retains the previous one. The destination item supplies its numeric owner, group and access mode. Regular files receive its read/write bits. WhatsApp also uses matching destination top-level directories as references.
+3. **Computer, with the new phone connected.** Use the same staging directory and an unused destination filename.
 
-Restart AppSupport. In the destination app, use **Import** or **Restore** to open the recovered export (here, `Download/notes-backup.zip`) and supply its password if requested. For a folder such as `Pictures/My Album`, use the same commands with that path and a distinct archive, then open or rescan the folder in the app. Check the records or media before discarding either backup. Login credentials and internal databases require the app's own recovery mechanism unless its export includes them.
+   ```sh
+   scp "$stage/sailotp-export" new-phone:Documents/sailotp-export
+   ```
 
-## Space, interruption and rollback
+4. **New phone.** Choose **Import** in SailOTP’s pulley menu, select the copied file, and enter the export passphrase. Check that your accounts appear and complete a login with a code from the new phone. If an older export fails to import, check the app versions. SailOTP 1.11 changed the export encryption format. [SailOTP documentation](https://github.com/seiichiro0185/sailotp) · [Maintainer’s compatibility note](https://github.com/seiichiro0185/sailotp/issues/70#issuecomment-1437260791)
 
-Pull needs space on the computer for one plain tar. If reading as the login user fails, pull retries with a private temporary tar in the old phone's home. Push needs space on the new phone for the uploaded tar and an extracted copy alongside the existing destination. Check available space with `df -h`. Local archives contain personal data and are created with private permissions. Use trusted archives from this workflow.
+### Sailcord
 
-Push verifies SHA-256 before extracting. It stages and renames on the destination filesystem. A failed second rename triggers an attempt to put the original back. A completed push or abrupt power loss can leave the hidden sibling directory `.migration-NAME`. A repeat push stops if that directory exists. After a disconnect, reconnect and inspect it with AppSupport stopped. A stale `~/.whatsapp-migration.*` directory holds only transfer scratch space. Inspect and remove the specific stale directory once the transfer has ended.
+1. **Old phone.** Save any locally downloaded attachments you want to keep.
+2. **New phone.** Install Sailcord and sign in to the same Discord account. Open a familiar server, channel and direct message to verify access. [Sailcord project and login instructions](https://github.com/roundedrectangle/SailDiscord)
 
-To roll back WhatsApp, close it and stop AppSupport, then run `ssh -t new-phone`. In that shell enter `devel-su`, then run the following block. For another selected item, change `dest` to its absolute path printed by push. This also handles interruption between the two renames.
+### Other Android exports and shared folders
 
-```sh
-(
-    set -eu
-    dest=/home/defaultuser/android_storage/Android/media/com.whatsapp/WhatsApp
-    work=${dest%/*}/.migration-${dest##*/}
-    test -e "$work/original"
-    if test -e "$dest"; then
-        test ! -e "$work/replaced"
-        mv "$dest" "$work/replaced"
-    fi
-    mv "$work/original" "$dest"
-)
-```
+1. **Old phone.** Use the app’s **Backup** or **Export** action, or pick an existing shared folder. Record the path relative to `~/android_storage` and the export password if applicable. Close the app and stop AppSupport. Select one regular file or one directory per archive. Directory transfers include hidden files. [Android AppSupport](https://docs.sailfishos.org/Support/Help_Articles/Android_App_Support/)
+2. **Computer, with the old phone connected.** Substitute your path and archive name, then wait for `Saved`.
 
-Start AppSupport and check the restored folder. Rollback restores shared files only. Account verification and any later in-app imports have their own effects. To permit another push, move the inspected work directory to an unused sibling name while AppSupport is stopped. If interruption left only staging files, first confirm the intended destination still exists and no migration process is running.
+   ```sh
+   bash scripts/shared-migrate.sh pull --host old-phone --path 'Download/notes-backup.zip' --archive notes.tar
+   ```
 
-## Private app state
+3. **New phone.** Create the destination at the same path and with the same type. For example, make a disposable export with the same filename or create an empty album folder. Close the app and stop AppSupport.
+4. **Computer, with the new phone connected.** Push using the same path and archive. Push replaces the whole selected item and retains the previous one. The existing item supplies ownership and access modes. The WhatsApp script also uses matching top-level directories as references.
 
-The forum workaround concerns both `/home/.appsupport/instance/defaultuser/data/data/com.whatsapp/` and `/home/defaultuser/android_storage/Android/data/com.whatsapp/`. The poster recorded a **different destination UID/GID for each directory** after installation. Treat any such migration as a separate app- and device-specific recovery task. Neither command implements it. [Forum post 18](https://forum.sailfishos.org/t/phone-migration/34120/18)
+   ```sh
+   bash scripts/shared-migrate.sh push --host new-phone --path 'Download/notes-backup.zip' --archive notes.tar
+   ```
 
-## Verification
+5. **New phone.** Restart AppSupport. Use the app’s **Import** or **Restore** action for an export and enter its password if asked. For a folder, open it or rescan it in the app. Check the records or media before discarding the backup. Recover credentials and internal databases through the app’s recovery mechanism if its export leaves them out.
 
-From the repo root on Linux, run both checks:
+Private app state needs an app-specific procedure. The forum’s WhatsApp workaround covers both `/home/.appsupport/instance/defaultuser/data/data/com.whatsapp/` and `/home/defaultuser/android_storage/Android/data/com.whatsapp/`, each with a different destination UID/GID. [Forum post 18](https://forum.sailfishos.org/t/phone-migration/34120/18)
 
-```sh
-shellcheck -x -P scripts scripts/*.sh tests/*.sh
-bash tests/transfer.sh
-```
+## Recover an interrupted transfer or roll back
 
-The two Bash entry points share the local SSH and archive handling in `migration-common.sh`. The phone runs `resolve-shared.sh` followed by either `read-shared.sh` or `install-shared.sh` in the same POSIX shell. ShellCheck checks these fragments individually. The transfer test runs their combined commands against temporary directories using simulated SSH and elevation.
+1. **Check space before retrying.** Run `df -h` where you need to make room. WhatsApp and shared-folder pulls need room for one tar on the computer. If pull needs elevation, it also stages a tar in the old phone’s home. On push, allow space on the new phone for the upload and extracted copy alongside the existing destination. Use trusted archives and keep them private.
+2. **Inspect an interrupted push.** Reconnect the phone and keep AppSupport stopped. WhatsApp and shared-folder pushes verify SHA-256, stage on the destination filesystem, and try to put the original back if the second rename fails. Look for the hidden sibling directory `.migration-NAME` beside the destination. After confirming the transfer has stopped, you can remove its separate scratch directory under `~/.whatsapp-migration.*` if one was left behind.
+3. **Restore the previous folder or file.** With the app closed and AppSupport stopped, run `ssh -t new-phone` on the computer, then enter `devel-su` in the phone shell. Change `dest` if the installation used a different absolute path. This also handles an interruption after the original moved but before the replacement was installed.
 
-Real Jolla verification is still needed for the interactive developer password prompt, installed shell utilities, storage availability with AppSupport stopped, resulting Android read/write access, and WhatsApp's Restore offer and media handling.
+   ```sh
+   (
+       set -eu
+       dest=/home/defaultuser/android_storage/Android/media/com.whatsapp/WhatsApp
+       work=${dest%/*}/.migration-${dest##*/}
+       test -e "$work/original"
+       if test -e "$dest"; then
+           test ! -e "$work/replaced"
+           mv "$dest" "$work/replaced"
+       fi
+       mv "$work/original" "$dest"
+   )
+   ```
+
+4. **Verify or retry.** Start AppSupport and check the restored item. Rollback restores shared files only. If you need another push, stop AppSupport and move the inspected `.migration-NAME` directory to an unused sibling name. If the directory contains only staging files, confirm the destination still exists and no migration process is running before moving it.
+
+## Verify the scripts locally
+
+1. Run ShellCheck from the repo root on Linux.
+
+   ```sh
+   shellcheck -x -P scripts scripts/*.sh tests/*.sh
+   ```
+
+2. Run the transfer tests. They use temporary directories and simulate SSH and elevation.
+
+   ```sh
+   bash tests/transfer.sh
+   ```
+
+Real-phone verification still needs to cover the interactive developer password prompt, phone utilities, storage with AppSupport stopped, Android file access, and restore behavior in WhatsApp and Sailfish Settings.

@@ -1,0 +1,4 @@
+/phone-backups/*
+!/phone-backups/.gitkeep
+/sailfish_backup_*.tar
+/sailfish_backup_*.tar.partial.*

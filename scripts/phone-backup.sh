@@ -2,18 +2,42 @@
 set -euo pipefail
 umask 077
 usage() {
-    echo 'Usage: phone-backup.sh pull|push --host SSH_HOST --path PHONE_CARD_DIRECTORY --archive LOCAL_BACKUP'
-    echo 'Use the original sailfish_backup_*.tar filename for the local backup.'
+    cat <<'HELP'
+Usage: phone-backup.sh pull|push --host SSH_HOST --path PHONE_CARD_DIRECTORY
+                               [--local-dir DIRECTORY | --archive LOCAL_BACKUP]
+
+Pull selects the latest timestamped backup on the old phone. Push selects the
+latest timestamped backup in the local directory. --local-dir defaults to the
+current directory. Use --archive with the original filename to select a
+specific backup.
+HELP
 }
 kind=phone
 selection=
+local_dir=
 script_dir=$(dirname -- "${BASH_SOURCE[0]}")
 source "$script_dir/migration-options.sh"
 source "$script_dir/ssh-common.sh"
 
+[[ $selection == /* ]] || fail 'Specify the absolute directory of the mounted backup card.'
+if [[ -z $archive ]]; then
+    local_dir=${local_dir:-.}
+    [[ $local_dir == /* ]] || local_dir=$PWD/$local_dir
+    [[ -d $local_dir ]] || fail "Local directory does not exist: $local_dir"
+    if [[ $action == pull ]]; then
+        finder=$(cat "$script_dir/find-phone-backup.sh")
+        name=$(remote "exec sh -c $(quote "$finder") sh $(quote "$selection")")
+    else
+        name=$(sh "$script_dir/find-phone-backup.sh" "$local_dir")
+    fi
+    [[ $name != */* && $name != *$'\n'* ]] || fail 'Unexpected backup filename.'
+    archive=$local_dir/$name
+elif [[ -n $local_dir ]]; then
+    usage_error 'Choose either --archive or --local-dir.'
+fi
+
 name=${archive##*/}
 [[ $name == sailfish_backup_*.tar ]] || fail 'Use the backup filename created by Sailfish Settings.'
-[[ $selection == /* ]] || fail 'Specify the absolute directory of the mounted backup card.'
 path=$selection/$name
 [[ $archive == /* ]] || archive=$PWD/$archive
 
